@@ -27,6 +27,16 @@ export default function HomePage() {
   const blockersRef = useRef(blockers);
   const [, force] = useState(0);
 
+  // ———————————————————— RGB flash state + hotkey (Shift+F)
+  const [rgbFlashOn, setRgbFlashOn] = useState(true);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "f" && e.shiftKey) setRgbFlashOn((v) => !v);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     // Cursor chaos + title tick + floating blockers animation
     const cursors = ["wait", "crosshair", "help", "progress", "move", "ns-resize", "e-resize", "grab"];
@@ -72,7 +82,6 @@ export default function HomePage() {
 
   function dodge(e: React.MouseEvent<HTMLButtonElement>) {
     const el = e.currentTarget;
-    const rect = el.getBoundingClientRect();
     const nx = Math.random() * 70 + 10;
     const ny = Math.random() * 75 + 10;
     setDecoyPos({ x: nx, y: ny });
@@ -110,75 +119,85 @@ export default function HomePage() {
         "animate-hue rotate-0",
       ].join(" ")}
     >
-      {/* CRT flicker + scanlines */}
-      <div className="pointer-events-none fixed inset-0 mix-blend-overlay opacity-30 animate-flicker" />
+      {/* High-frequency RGB strobe (Shift+F toggles). Non-interactive, under UI. */}
+      <div
+        aria-hidden
+        className={`fixed inset-0 pointer-events-none ${rgbFlashOn ? "rgb-flash" : ""}`}
+        style={{ zIndex: 1 }}
+      />
 
-      {/* Grain/noise */}
-      <div className="pointer-events-none fixed inset-0 opacity-[0.08] noise" />
+      {/* Wrap all content above strobe */}
+      <div className="relative z-10">
+        {/* CRT flicker + scanlines */}
+        <div className="pointer-events-none fixed inset-0 mix-blend-overlay opacity-30 animate-flicker" />
 
-      <header className="relative">
-        <div className="scale-[1.01] skew-x-[0.4deg]">
-          <Header />
-        </div>
-      </header>
+        {/* Grain/noise */}
+        <div className="pointer-events-none fixed inset-0 opacity-[0.08] noise" />
 
-      {/* Split screen layout (intentionally a bit crooked + jittery) */}
-      <div className="flex-1 flex flex-col lg:flex-row gap-6 p-6 max-w-7xl mx-auto w-full tilt-subtle">
-        {/* Left: Editor + Buttons */}
-        <div className="lg:w-1/2 flex flex-col gap-4">
-          <div className="animate-wobble">
-            <CodeEditor code={code} setCode={setCode} />
+        <header className="relative">
+          <div className="scale-[1.01] skew-x-[0.4deg]">
+            <Header />
           </div>
-          <div className="opacity-90 hover:opacity-70 transition w-fit blur-[0.2px]">
-            <ModeSelector
-              mode={mode}
-              setMode={setMode}
-              onAnalyze={handleAnalyze}
-              loading={loading}
-            />
+        </header>
+
+        {/* Split screen layout (intentionally a bit crooked + jittery) */}
+        <div className="flex-1 flex flex-col lg:flex-row gap-6 p-6 max-w-7xl mx-auto w-full tilt-subtle">
+          {/* Left: Editor + Buttons */}
+          <div className="lg:w-1/2 flex flex-col gap-4">
+            <div className="animate-wobble">
+              <CodeEditor code={code} setCode={setCode} />
+            </div>
+            <div className="opacity-90 hover:opacity-70 transition w-fit blur-[0.2px]">
+              <ModeSelector
+                mode={mode}
+                setMode={setMode}
+                onAnalyze={handleAnalyze}
+                loading={loading}
+              />
+            </div>
+          </div>
+
+          {/* Right: Output */}
+          <div className="lg:w-1/2 flex flex-col">
+            <div className="rotate-[0.25deg]">
+              <OutputPanel output={output} loading={loading} />
+            </div>
           </div>
         </div>
 
-        {/* Right: Output */}
-        <div className="lg:w-1/2 flex flex-col">
-          <div className="rotate-[0.25deg]">
-            <OutputPanel output={output} loading={loading} />
-          </div>
-        </div>
-      </div>
-
-      {/* Decoy "Analyze" button that dodges the pointer */}
-      <button
-        onMouseEnter={dodge}
-        onMouseMove={dodge}
-        onClick={(e) => {
-          e.preventDefault();
-          dodge(e as any);
-        }}
-        className="fixed z-[60] px-4 py-2 text-xs rounded-xl border border-white/40 bg-white/10 backdrop-blur shadow-lg animate-pop hover:scale-105 transition"
-        style={{ left: `${decoyPos.x}%`, top: `${decoyPos.y}%` }}
-      >
-        Analyze
-      </button>
-
-      {/* Drifting click-blockers */}
-      {blockersRef.current.map((b) => (
-        <div
-          key={b.id}
-          className="fixed z-[40] rounded-2xl shadow-lg blocker"
-          style={{
-            left: `${b.x}%`,
-            top: `${b.y}%`,
-            width: `${8 + (b.id % 3) * 3}rem`,
-            height: `${3 + (b.id % 2) * 2}rem`,
+        {/* Decoy "Analyze" button that dodges the pointer */}
+        <button
+          onMouseEnter={dodge}
+          onMouseMove={dodge}
+          onClick={(e) => {
+            e.preventDefault();
+            dodge(e as any);
           }}
-          title="?"
-          onClick={(e) => e.stopPropagation()}
-        />
-      ))}
+          className="fixed z-[60] px-4 py-2 text-xs rounded-xl border border-white/40 bg-white/10 backdrop-blur shadow-lg animate-pop hover:scale-105 transition"
+          style={{ left: `${decoyPos.x}%`, top: `${decoyPos.y}%` }}
+        >
+          Analyze
+        </button>
 
-      {/* Useless tooltip that follows cursor */}
-      <CursorTag />
+        {/* Drifting click-blockers */}
+        {blockersRef.current.map((b) => (
+          <div
+            key={b.id}
+            className="fixed z-[40] rounded-2xl shadow-lg blocker"
+            style={{
+              left: `${b.x}%`,
+              top: `${b.y}%`,
+              width: `${8 + (b.id % 3) * 3}rem`,
+              height: `${3 + (b.id % 2) * 2}rem`,
+            }}
+            title="?"
+            onClick={(e) => e.stopPropagation()}
+          />
+        ))}
+
+        {/* Useless tooltip that follows cursor */}
+        <CursorTag />
+      </div>
 
       {/* Global annoying styles */}
       <style jsx global>{`
@@ -243,6 +262,23 @@ export default function HomePage() {
 
         /* Selection color = low contrast */
         ::selection { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.8); }
+
+        /* ——— HIGH-FREQUENCY RGB FLASH ———
+           Hard-cut RGB at ~15 Hz (0.066s cycle).
+           pointer-events: none is on the element, not here. */
+        @keyframes rgbFlash {
+          0%   { background: #ff0000; }   /* red */
+          33%  { background: #00ff00; }   /* green */
+          66%  { background: #0000ff; }   /* blue */
+          100% { background: #ff0000; }
+        }
+        .rgb-flash {
+          animation: rgbFlash 0.066s steps(1, end) infinite;
+          /* if you prefer blending over full cover, uncomment next line */
+          /* mix-blend-mode: screen; opacity: 0.9; */
+        }
+        /* To go even faster (~22 Hz), swap to:
+           .rgb-flash { animation: rgbFlash 0.045s steps(1, end) infinite; } */
       `}</style>
     </main>
   );
